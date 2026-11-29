@@ -26,6 +26,7 @@ get_generation_result
 get_generation_status
 get_limits
 get_media_analysis
+get_mirofish_rounds
 get_mirofish_status
 get_panel
 get_panel_answers
@@ -44,6 +45,7 @@ get_upload_status
 list_brands
 list_focus_groups
 list_hub_items
+list_mirofish_runs
 list_panels
 list_tests
 panel_create
