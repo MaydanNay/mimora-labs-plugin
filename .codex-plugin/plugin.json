@@ -1,0 +1,32 @@
+{
+  "name": "mimora-labs",
+  "version": "0.3.1",
+  "displayName": "Mimora Labs",
+  "shortDescription": "AI audience simulations",
+  "longDescription": "Mimora Labs helps marketers, product managers, and founders pressure-test offers, creatives, landing pages, and research briefs on synthetic AI audiences before spending on ads or real respondents.\n\nWhat it does: run Express Tester reaction/A/B checks, curated focus groups, JTBD force analysis, CustDev-style interviews, manual and autonomous AI panels, creative tournaments, and MiroFish multi-round public-discussion simulations. Skills guide Claude/ChatGPT through audience selection, cost estimates, consent-gated paid launches, quote extraction, objection handling, and client-ready summaries.\n\nData access: after OAuth sign-in the connector reads and writes the signed-in Mimora account — credit balance and daily limits, brands, saved focus groups, hub media items, test history, panel rounds, and project templates. It does not access the user's other ChatGPT or Claude chats, local files, or third-party ad accounts.\n\nExternal actions: creating casts, analyzing media URLs, estimating costs, starting or cancelling simulations (which spend Mimora credits after explicit user consent), uploading creative assets via one-time links, and managing panels/projects. Results are synthetic panel opinions, not sales forecasts or substitutes for real people.\n\nWebsite: https://mimora.io — Privacy: https://mimora.io/privacy — Terms: https://mimora.io/terms — Labs: https://labs.mimora.io — Support: diana@mimora.io",
+  "starterPrompts": [
+    "Check this offer with Mimora Labs: who gets stuck and what to fix first?",
+    "Compare two ad headlines on a Mimora AI audience and explain the winner.",
+    "Pick a Mimora focus group for my product and estimate a quick reaction test."
+  ],
+  "capabilities": [
+    "Estimate Mimora credit cost before any paid simulation",
+    "Run Express Tester reaction and A/B tests on synthetic people",
+    "Suggest and assemble AI audiences from catalog facets",
+    "Compare creative images or copy variants in a tournament",
+    "Run deep multi-round AI panel research with JTBD forces",
+    "Handle objections with quotes from past panel results",
+    "Draft client-ready summaries from Mimora test outcomes",
+    "Launch MiroFish multi-round public discussion simulations",
+    "Read account limits, brands, hub items, and test history",
+    "Create brands, focus groups, casts, panels, and projects"
+  ],
+  "website": "https://mimora.io",
+  "privacyPolicy": "https://mimora.io/privacy",
+  "termsOfService": "https://mimora.io/terms",
+  "support": "https://mimora.io/help",
+  "logo": "./assets/logo.png",
+  "icon": "./assets/icon.png",
+  "mcpServers": "./.mcp.json",
+  "skills": "./skills"
+}
