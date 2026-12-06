@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2 — 2026-12-06
+
+### Исправлено
+- Флаг `model_mixed: true` в результатах панели больше не трактуется как «выборка неоднородна»: у разных людей разные модели по их профилю, это норма, предупреждать об этом не нужно и это не запасная модель. Исправлено в 8 скиллах: ab-copy, check-offer, client-report, creative-tournament, deep-panel, my-results, objection-handling, rewrite-and-retest.
+
 ## 0.3.1 — 2026-11-29
 
 ### Добавлено

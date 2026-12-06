@@ -7,7 +7,7 @@
   "plugins": [
     {
       "name": "mimora-labs",
-      "version": "0.3.1",
+      "version": "0.3.2",
       "source": "./plugins/mimora-labs",
       "description": "Сценарии Mimora Labs: старт, результаты, оффер, креативы, A/B, аудитория, глубокая панель, правки, возражения, отчёт и MiroFish"
     }
