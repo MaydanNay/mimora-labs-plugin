@@ -28,6 +28,14 @@ def sub(path: Path, old: str, new: str) -> None:
     path.write_text(t.replace(old, new, 1), encoding="utf-8")
 
 
+def current_version(root: Path) -> str:
+    """Текущая версия плагина из marketplace.json (чтобы тест не зависел от номера)."""
+    import json
+
+    data = json.loads((root / ".claude-plugin/marketplace.json").read_text(encoding="utf-8"))
+    return data["plugins"][0]["version"]
+
+
 # (название, функция поломки, ожидаемая подстрока в выводе)
 BREAKS = [
     ("разные версии", lambda r: sub(r / ".claude-plugin/marketplace.json", '"version": "', '"version": "9.'), "версии различаются"),
@@ -38,7 +46,7 @@ BREAKS = [
     ("неизвестный инструмент", lambda r: sub(r / SK / "check-offer/SKILL.md", "get_limits", "get_limits, fetch_secret_data(x)"), "fetch_secret_data"),
     ("команда README без скилла", lambda r: sub(r / "plugins/mimora-labs/README.md", "/mimora-labs:start", "/mimora-labs:ghost"), "без скилла"),
     ("нет раздела «Ошибки»", lambda r: sub(r / SK / "ab-copy/SKILL.md", "## Ошибки", "## Прочее"), "Ошибки"),
-    ("нет записи в CHANGELOG", lambda r: sub(r / "CHANGELOG.md", "## 0.3.0", "## 0.0.1"), "CHANGELOG"),
+    ("нет записи в CHANGELOG", lambda r: sub(r / "CHANGELOG.md", f"## {current_version(r)}", "## 0.0.1"), "CHANGELOG"),
     ("нет правила про запуск", lambda r: sub(r / SK / "check-offer/SKILL.md", "только после явного «запускай»", "без согласия"), "запускай"),
 ]
 
