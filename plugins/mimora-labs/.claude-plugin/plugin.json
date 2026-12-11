@@ -1,8 +1,8 @@
 {
   "name": "mimora-labs",
   "displayName": "Mimora Labs",
-  "version": "0.3.2",
-  "description": "Сценарии Mimora Labs для Claude: старт, результаты, оффер, креативы, A/B, аудитория, глубокая панель, правки, возражения, отчёт клиенту и MiroFish через MCP.",
+  "version": "0.4.0",
+  "description": "Сценарии Mimora Labs для Claude: старт, результаты, оффер, креативы, A/B, аудитория, глубокая панель, правки, возражения, отчёт клиенту, кастдев, реакции, воронки и MiroFish через MCP.",
   "homepage": "https://labs.mimora.io",
   "repository": "https://github.com/MaydanNay/mimora-labs-plugin",
   "license": "MIT",

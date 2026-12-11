@@ -1,6 +1,7 @@
 # Инструменты MCP-сервера mimora_labs (https://mcp.mimora.io/mcp), по одному в строке.
-# Источник: декораторы @server.tool в mcp_server/src/mimora_mcp монорепозитория mimora_labs (коммит 2b19b108).
+# Источник: декораторы @server.tool в mcp_server/src/mimora_mcp монорепозитория mimora_labs (коммит 74efba91; инструменты воронок открываются на сервере отдельно и пока могут быть недоступны).
 # Обновлять при каждом релизе сервера: scripts/check.py сверяет с ним имена в скиллах.
+add_funnel_node
 analyze_jtbd_forces
 analyze_media_url
 ask_panel
@@ -10,18 +11,24 @@ cancel_test
 clone_panel
 commit_generation
 compare_tests
+connect_funnel_nodes
 create_brand
 create_cast
+create_funnel
 create_project
 delete_focus_group
 delete_panel
 estimate_deeper_chat
+estimate_funnel
 estimate_panel_round
 estimate_panel_series
 estimate_project_cost
 estimate_test_cost
 get_audience_facets
 get_brand
+get_funnel
+get_funnel_result
+get_funnel_status
 get_generation_result
 get_generation_status
 get_limits
@@ -44,6 +51,7 @@ get_upload_link
 get_upload_status
 list_brands
 list_focus_groups
+list_funnels
 list_hub_items
 list_mirofish_runs
 list_panels
@@ -55,7 +63,10 @@ run_mirofish
 save_focus_group
 start_deeper_chat
 start_express_test
+start_funnel_run
 start_people_generation
 start_project_run
 suggest_audience
 update_brand
+update_funnel_node
+validate_funnel
