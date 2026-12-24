@@ -25,7 +25,7 @@ description: "Быстрая проверка ОДНОГО оффера, тек�
 4. Смета: estimate_panel_round на каждый раунд (реакция, дожим), сумма credits одной строкой: люди, раунды, всего, баланс после. Одно согласие на серию. Третий раунд — по просьбе и после новой сметы; просили быстро — один раунд.
 5. После «запускай» не проси согласия заново. У каждого ask_panel уникальный idempotency_key:
    - Раунд 1: kind='reaction', все люди. Материал обязателен в stimulus: stimulus.text и/или stimulus.media_ids (без материала сервер отклонит). Вопрос — нейтральная просьба отреагировать, без пересказа оффера.
-   - Раунд 2: kind='open', дожим: `targets={'round': 1, 'stance': 'doubt'}` (`stance` одной строкой: `for`, `against`, `doubt` или `neutral`, не списком). Подгруппа не пуста; если сомнения у большинства — спрашивай всю группу. Вопрос по confusion и distrust раунда 1 (правило 7).
+   - Раунд 2: kind='open', дожим: `targets={'round': 1, 'stance': 'doubt,against'}`: сомневающиеся и несогласные вместе (`stance` одной строкой: `for`, `against`, `doubt`, `neutral`, несколько — через запятую). Подгруппа не пуста; если сомнения у большинства — спрашивай всю группу. Вопрос по confusion и distrust раунда 1 (правило 7).
 6. Результат: get_panel_round каждые 10–15 с, реплики — get_panel_answers. Нельзя ждать — назови estimated_seconds.
 
 ## Пример (шаблон по схеме сервера; значения в <> подставляй из данных)
@@ -33,7 +33,7 @@ description: "Быстрая проверка ОДНОГО оффера, тек�
 ask_panel(panel_id="<id из panel_create>", kind="reaction",
   question="Прочитайте и расскажите своими словами: что поняли, что смутило, чему не поверили.",
   stimulus={"text": "<оффер целиком>"}, targets="all", idempotency_key="offer-r1-<uuid>")
-ask_panel(panel_id="<тот же>", kind="open", targets={"round": 1, "stance": "doubt"},
+ask_panel(panel_id="<тот же>", kind="open", targets={"round": 1, "stance": "doubt,against"},
   question="Что в этом тексте осталось непонятным и что вызвало недоверие? Что вы обычно делаете в такой ситуации?",
   idempotency_key="offer-r2-<uuid>")
 ```

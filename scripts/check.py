@@ -214,6 +214,8 @@ def check_panel_examples(f: Path, text: str) -> None:
         question = re.search(r'question="([^"]*)"', call)
         if question and re.search(r"\bA: ?<", question[1]):
             err(f"{rel(f)}: варианты внутри question (обрезается на 1000 знаках), перенесите в stimulus.text")
+        if "media_ids" in call and re.search(r'options=\[[^\]]*\d"', call):
+            err(f"{rel(f)}: картинки названы номерами, а сервер показывает их каждому в своём порядке")
         options = re.search(r"options=\[(.*?)\]", call, re.S)
         if options and not 2 <= len(re.findall(r'"[^"]*"', options[1])) <= 6:
             err(f"{rel(f)}: у ручной панели от 2 до 6 вариантов")

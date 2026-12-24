@@ -56,6 +56,7 @@ BREAKS = [
     ("инструмент без скилла", lambda r: sub(r / "tools.txt", "validate_funnel", "validate_funnel\nget_new_thing"), "get_new_thing"),
     ("варианты внутри вопроса", lambda r: sub(r / SK / "ab-copy/SKILL.md", 'больше доверия?"', 'больше доверия? A: <a> B: <b>"'), "варианты внутри question"),
     ("выбор людей по тексту варианта", lambda r: sub(r / SK / "quick-poll/SKILL.md", '"choice": <номер варианта с 1>', '"choice": "<вариант>"'), "номер варианта"),
+    ("картинки названы номерами", lambda r: sub(r / SK / "creative-tournament/SKILL.md", 'options=["Красный фон"', 'options=["Креатив 1"'), "названы номерами"),
     ("слишком много вариантов", lambda r: sub(r / SK / "quick-poll/SKILL.md", '"Не заказываю"]', '"Не заказываю", "6", "7"]'), "от 2 до 6"),
     ("версия Codex отстала", lambda r: sub(r / ".codex-plugin/plugin.json", '"version": "', '"version": "9.'), ".codex-plugin="),
 ]
