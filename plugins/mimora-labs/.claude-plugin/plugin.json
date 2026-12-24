@@ -1,7 +1,7 @@
 {
   "name": "mimora-labs",
   "displayName": "Mimora Labs",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "description": "29 сценариев Mimora Labs для Claude: придумать и проверить оффер, рекламу, лендинг, цену и скрипт продаж, сравнить варианты и аудитории, провести кастдев, разобрать результат и собрать отчёт клиенту на ИИ-панелях.",
   "homepage": "https://labs.mimora.io",
   "repository": "https://github.com/MaydanNay/mimora-labs-plugin",

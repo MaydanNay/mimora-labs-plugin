@@ -51,7 +51,7 @@ TOOL_PREFIXES = (
     "check_", "upload_", "download_", "search_", "find_", "make_", "new_", "launch_", "submit_",
 )
 # Поля и коды ошибок, которые начинаются как инструменты, но инструментами не являются.
-NON_TOOLS = {"run_ceiling", "start_unknown", "create_cast_confirm",
+NON_TOOLS = {"run_ceiling", "panel_unavailable", "start_unknown", "create_cast_confirm",
              "panel_stats"}  # panel_stats.py — скрипт скилла dig-results
 TOOL_RE = re.compile(r"\b(?:%s)[a-z0-9]+(?:_[a-z0-9]+)*\b" % "|".join(re.escape(p) for p in TOOL_PREFIXES))
 # Любой snake_case, за которым сразу идёт «(», — это вызов инструмента.
