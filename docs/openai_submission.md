@@ -1,6 +1,6 @@
 # OpenAI / ChatGPT Apps — материалы для модерации (вне ZIP)
 
-Версия пакета: **0.3.1**  
+Версия пакета: **0.5.0**  
 MCP: `https://mcp.mimora.io/mcp`  
 Издатель: Mimora LLP (TOO «Mimora»)  
 Сайт: https://mimora.io · Privacy: https://mimora.io/privacy · Terms: https://mimora.io/terms · Support: diana@mimora.io / https://mimora.io/help
@@ -52,9 +52,9 @@ MCP: `https://mcp.mimora.io/mcp`
 
 ---
 
-## Release Notes — 0.3.1
+## Release Notes — 0.5.0
 
-- Сценарии Skills: старт, мои результаты, проверка оффера, креативный турнир, A/B текста, аудитория, глубокая панель, правки и перепроверка, возражения, отчёт клиенту, MiroFish.
+- Сценарии Skills: старт, мои результаты, проверка оффера, креативный турнир, A/B текста, аудитория, глубокая панель, правки и перепроверка, возражения, отчёт клиенту, MiroFish, кастдев, воронки, проверка кампании, лендинга, скрипта продаж и цены, опрос, сравнение аудиторий и конкурентов, план исследования, разбор результатов, бренд, своя аудитория, база выводов.
 - Удалённый MCP `https://mcp.mimora.io/mcp` с OAuth 2.1 + PKCE S256.
 - Для каталога OpenAI: `.codex-plugin/plugin.json`, assets, starter prompts и capabilities в лимитах.
 - Tool annotations (`readOnlyHint` / `destructiveHint` / `openWorldHint`) и `securitySchemes: oauth2` на tools/list.

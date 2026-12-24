@@ -13,8 +13,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CHECK = ROOT / "scripts" / "check.py"
-COPY = ["README.md", "CHANGELOG.md", "tools.txt", ".claude-plugin", "plugins"]
+COPY = ["README.md", "CHANGELOG.md", "tools.txt", ".claude-plugin", ".codex-plugin", "plugins"]
 SK = "plugins/mimora-labs/skills"
+AG = "plugins/mimora-labs/agents/result-analyst.md"
 
 
 def run(root: Path) -> tuple[int, str]:
@@ -48,6 +49,12 @@ BREAKS = [
     ("нет раздела «Ошибки»", lambda r: sub(r / SK / "ab-copy/SKILL.md", "## Ошибки", "## Прочее"), "Ошибки"),
     ("нет записи в CHANGELOG", lambda r: sub(r / "CHANGELOG.md", f"## {current_version(r)}", "## 0.0.1"), "CHANGELOG"),
     ("нет правила про запуск", lambda r: sub(r / SK / "check-offer/SKILL.md", "только после явного «запускай»", "без согласия"), "запускай"),
+    ("ссылка на несуществующий файл", lambda r: (r / SK / "launch-check/references/checklist.md").unlink(), "несуществующий файл"),
+    ("файл без ссылки", lambda r: (r / SK / "launch-check/references/lost.md").write_text("x", encoding="utf-8"), "нет ссылки"),
+    ("субагент с платным инструментом", lambda r: sub(r / AG, "get_test_quotes", "start_express_test"), "только чтение"),
+    ("субагент без списка инструментов", lambda r: sub(r / AG, "\ntools: ", "\nnotools: "), "нет списка tools"),
+    ("инструмент без скилла", lambda r: sub(r / "tools.txt", "validate_funnel", "validate_funnel\nget_new_thing"), "get_new_thing"),
+    ("версия Codex отстала", lambda r: sub(r / ".codex-plugin/plugin.json", '"version": "', '"version": "9.'), ".codex-plugin="),
 ]
 
 

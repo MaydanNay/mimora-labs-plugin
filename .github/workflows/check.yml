@@ -16,3 +16,7 @@ jobs:
         run: python3 scripts/check.py
       - name: Тесты проверки
         run: python3 scripts/test_check.py
+      - name: Тесты скриптов внутри скиллов
+        run: python3 scripts/test_skill_scripts.py
+      - name: Сборка ZIP для Codex
+        run: python3 scripts/build_codex_zip.py

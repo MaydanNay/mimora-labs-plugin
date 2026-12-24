@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sync plugins/mimora-labs (0.3.x source of truth) into mimora_labs monorepo copies.
+"""Sync plugins/mimora-labs (source of truth) into mimora_labs monorepo copies.
 
 Usage (from mimora-labs-plugin root, or with paths):
   python3 scripts/sync_to_monorepo.py
@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import argparse
 import shutil
-import subprocess
 import sys
 from pathlib import Path
 
@@ -18,19 +17,10 @@ SRC = ROOT / "plugins" / "mimora-labs"
 
 
 def sync(src: Path, dst: Path) -> None:
-    dst.mkdir(parents=True, exist_ok=True)
-    cmd = [
-        "rsync",
-        "-a",
-        "--delete",
-        "--exclude",
-        ".DS_Store",
-        "--exclude",
-        "__MACOSX",
-        f"{src}/",
-        f"{dst}/",
-    ]
-    subprocess.run(cmd, check=True)
+    """Make dst an exact copy of src plus LICENSE: files deleted in src disappear from dst too."""
+    if dst.exists():
+        shutil.rmtree(dst)
+    shutil.copytree(src, dst, ignore=shutil.ignore_patterns(".DS_Store", "__MACOSX", "__pycache__"))
     license_src = ROOT / "LICENSE"
     if license_src.exists():
         shutil.copy2(license_src, dst / "LICENSE")
@@ -56,6 +46,9 @@ def main() -> int:
     for dst in targets:
         sync(SRC, dst)
         print(f"synced -> {dst}")
+    market = Path(".claude-plugin") / "marketplace.json"
+    shutil.copy2(ROOT / market, mono / market)
+    print(f"synced -> {mono / market}")
     return 0
 
 
