@@ -76,6 +76,7 @@ MCP: `https://mcp.mimora.io/mcp`
 ## Чеклист для ревьюера (руками)
 
 - [ ] Вставить токен в `OPENAI_APPS_CHALLENGE_TOKEN` и проверить `https://mimora.io/.well-known/openai-apps-challenge` (text/plain).
-- [ ] Заменить `assets/icon.png` и `assets/logo.png` финальным брендом.
+- [x] Поставить финальную `assets/icon.png`.
+- [ ] Заменить `assets/logo.png` финальным брендом.
 - [ ] Выдать тестовый аккаунт **без MFA / SMS / email-confirm**.
 - [ ] Приложить ссылку на записанное walkthrough-видео и эти Release Notes в форме портала.
