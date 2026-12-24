@@ -11,7 +11,8 @@
   6. скилл ссылается на файл, которого нет, или в references/ и scripts/ лежит файл без ссылки;
   7. субагенту выдан платный, меняющий данные или неизвестный инструмент;
   8. инструмент сервера не упомянут ни в одном скилле и не внесён в UNUSED_TOOLS;
-  9. описания скиллов вместе длиннее DESC_TOTAL_MAX.
+  9. описания скиллов вместе длиннее DESC_TOTAL_MAX;
+ 10. пример ask_panel нарушает ограничения ручной панели.
 
 Запуск: python3 scripts/check.py [корень_репозитория]
 Только стандартная библиотека.
@@ -186,6 +187,7 @@ def check_skills(tools: set[str]) -> set[str]:
                 err(f"{rel(f)}: инструмента «{tool}» нет в tools.txt")
         check_rules(d.name, f, text)
         check_files(d, text)
+        check_panel_examples(f, text)
         total += len(fm.get("description", ""))
         mentioned |= {tool for tool in tools if re.search(r"\b%s\b" % re.escape(tool), text)}
     if total > DESC_TOTAL_MAX:
@@ -204,6 +206,19 @@ def check_files(d: Path, text: str) -> None:
         for p in sorted((d / sub).glob("*")) if (d / sub).is_dir() else []:
             if p.is_file() and f"{sub}/{p.name}" not in refs:
                 err(f"{rel(p)}: на файл нет ссылки в SKILL.md")
+
+
+def check_panel_examples(f: Path, text: str) -> None:
+    """Ограничения express_tester panel_logic.py, которых нет в схеме инструмента."""
+    for call in re.findall(r"^ask_panel\((.*?)\)$", text, re.S | re.M):
+        question = re.search(r'question="([^"]*)"', call)
+        if question and re.search(r"\bA: ?<", question[1]):
+            err(f"{rel(f)}: варианты внутри question (обрезается на 1000 знаках), перенесите в stimulus.text")
+        options = re.search(r"options=\[(.*?)\]", call, re.S)
+        if options and not 2 <= len(re.findall(r'"[^"]*"', options[1])) <= 6:
+            err(f"{rel(f)}: у ручной панели от 2 до 6 вариантов")
+    if re.search(r"""["']choice["']: *["']""", text):
+        err(f"{rel(f)}: targets.choice — номер варианта, а не текст")
 
 
 def check_agents(tools: set[str]) -> None:
