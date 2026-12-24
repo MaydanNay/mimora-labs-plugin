@@ -7,7 +7,11 @@
   3. в README есть команда /mimora-labs:<имя> без соответствующего скилла
      (и скилл без команды в README плагина);
   4. в скилле упомянут инструмент, которого нет в tools.txt;
-  5. в скилле нет обязательных правил из RULES (защита от рассинхрона копий правил).
+  5. в скилле нет обязательных правил из RULES (защита от рассинхрона копий правил);
+  6. скилл ссылается на файл, которого нет, или в references/ и scripts/ лежит файл без ссылки;
+  7. субагенту выдан платный, меняющий данные или неизвестный инструмент;
+  8. инструмент сервера не упомянут ни в одном скилле и не внесён в UNUSED_TOOLS;
+  9. описания скиллов вместе длиннее DESC_TOTAL_MAX.
 
 Запуск: python3 scripts/check.py [корень_репозитория]
 Только стандартная библиотека.
@@ -25,6 +29,18 @@ SKILLS = PLUGIN / "skills"
 READMES = [ROOT / "README.md", PLUGIN / "README.md"]
 PLUGIN_NAME = "mimora-labs"
 DESC_MAX = 1024
+# Claude держит описания всех скиллов в контексте, и место под них ограничено: при переполнении часть обрезается.
+DESC_TOTAL_MAX = 9500
+# Инструменты сервера, которые скиллы намеренно не используют.
+UNUSED_TOOLS = {
+    # проекты по шаблону quick_test: то же делают estimate_test_cost и start_express_test
+    "create_project", "estimate_project_cost", "get_project", "get_project_status", "start_project_run",
+    # удаление и отмена: только по прямой просьбе человека, сценарий не нужен
+    "cancel_test", "delete_panel",
+}
+# Субагенту можно только читать.
+AGENT_TOOL_PREFIXES = ("get_", "list_", "compare_", "analyze_jtbd_forces")
+FILE_REF_RE = re.compile(r"(?:\.\./[a-z0-9-]+/)?\b(?:references|scripts)/[A-Za-z0-9_-]+\.[a-z]+")
 
 # Имя считается именем инструмента, если начинается с одного из этих префиксов.
 TOOL_PREFIXES = (
@@ -34,7 +50,8 @@ TOOL_PREFIXES = (
     "check_", "upload_", "download_", "search_", "find_", "make_", "new_", "launch_", "submit_",
 )
 # Поля и коды ошибок, которые начинаются как инструменты, но инструментами не являются.
-NON_TOOLS = {"run_ceiling", "start_unknown", "create_cast_confirm"}
+NON_TOOLS = {"run_ceiling", "start_unknown", "create_cast_confirm",
+             "panel_stats"}  # panel_stats.py — скрипт скилла dig-results
 TOOL_RE = re.compile(r"\b(?:%s)[a-z0-9]+(?:_[a-z0-9]+)*\b" % "|".join(re.escape(p) for p in TOOL_PREFIXES))
 # Любой snake_case, за которым сразу идёт «(», — это вызов инструмента.
 CALL_RE = re.compile(r"\b([a-z][a-z0-9]*(?:_[a-z0-9]+)+)\(")
@@ -46,7 +63,9 @@ UNIVERSAL = {
 }
 # Скиллы, которые читают реплики ИИ-людей (pick-audience их не читает).
 READS_REPLIES = {"check-offer", "ab-copy", "creative-tournament", "deep-panel", "rewrite-and-retest",
-                 "client-report", "objection-handling", "my-results", "start"}
+                 "client-report", "objection-handling", "my-results", "start", "launch-check", "landing-check",
+                 "sales-script", "quick-poll", "price-framing", "compare-segments", "competitor-check",
+                 "dig-results", "talk-deeper", "offer-builder", "build-audience", "learnings"}
 RULES: dict[str, dict[str, str]] = {
     # скиллы, которые тратят кредиты или создают людей
     "paid": {
@@ -55,7 +74,9 @@ RULES: dict[str, dict[str, str]] = {
         "model_mixed": "model_mixed",
     },
 }
-PAID_SKILLS = {"check-offer", "ab-copy", "creative-tournament", "deep-panel", "rewrite-and-retest"}
+PAID_SKILLS = {"check-offer", "ab-copy", "creative-tournament", "deep-panel", "rewrite-and-retest",
+               "launch-check", "landing-check", "sales-script", "quick-poll", "price-framing",
+               "compare-segments", "competitor-check"}
 CREATE_CAST_SKILLS = PAID_SKILLS | {"pick-audience"}
 READ_ONLY_REPORT_SKILLS = {"client-report", "objection-handling", "my-results", "start"}
 
@@ -91,6 +112,11 @@ def check_versions() -> str | None:
     mv = entries[0].get("version")
     if pv != mv:
         err(f"версии различаются: plugin.json={pv}, marketplace.json={mv}")
+    codex = ROOT / ".codex-plugin" / "plugin.json"
+    if codex.exists():
+        cv = (load_json(codex) or {}).get("version")
+        if cv != pv:
+            err(f"версии различаются: plugin.json={pv}, .codex-plugin={cv}")
     changelog = ROOT / "CHANGELOG.md"
     if changelog.exists():
         if not re.search(r"^##\s*\[?%s\]?(\s|$)" % re.escape(str(pv)), changelog.read_text(encoding="utf-8"), re.M):
@@ -129,6 +155,8 @@ def load_tools() -> set[str]:
 
 def check_skills(tools: set[str]) -> set[str]:
     names: set[str] = set()
+    mentioned: set[str] = set()
+    total = 0
     if not SKILLS.is_dir():
         err("нет каталога plugins/mimora-labs/skills")
         return names
@@ -157,7 +185,44 @@ def check_skills(tools: set[str]) -> set[str]:
             if tool not in tools:
                 err(f"{rel(f)}: инструмента «{tool}» нет в tools.txt")
         check_rules(d.name, f, text)
+        check_files(d, text)
+        total += len(fm.get("description", ""))
+        mentioned |= {tool for tool in tools if re.search(r"\b%s\b" % re.escape(tool), text)}
+    if total > DESC_TOTAL_MAX:
+        err(f"описания скиллов вместе {total} символов, максимум {DESC_TOTAL_MAX}: сократите")
+    for tool in sorted(tools - mentioned - UNUSED_TOOLS):
+        err(f"tools.txt: «{tool}» не использует ни один скилл (добавьте в скилл или в UNUSED_TOOLS)")
     return names
+
+
+def check_files(d: Path, text: str) -> None:
+    refs = set(FILE_REF_RE.findall(text))
+    for ref in sorted(refs):
+        if not (d / ref).is_file():
+            err(f"{rel(d)}: ссылка на несуществующий файл {ref}")
+    for sub in ("references", "scripts"):
+        for p in sorted((d / sub).glob("*")) if (d / sub).is_dir() else []:
+            if p.is_file() and f"{sub}/{p.name}" not in refs:
+                err(f"{rel(p)}: на файл нет ссылки в SKILL.md")
+
+
+def check_agents(tools: set[str]) -> None:
+    prefix = f"mcp__plugin_{PLUGIN_NAME}_mimora_labs__"
+    for f in sorted((PLUGIN / "agents").glob("*.md")):
+        fm = parse_frontmatter(f.read_text(encoding="utf-8")) or {}
+        if fm.get("name") != f.stem or not fm.get("description"):
+            err(f"{rel(f)}: нужны name (как имя файла) и description")
+        granted = [t.strip() for t in fm.get("tools", "").split(",") if t.strip()]
+        if not granted:
+            err(f"{rel(f)}: нет списка tools (без него субагент получит платные инструменты)")
+        for tool in granted:
+            name = tool.removeprefix(prefix)
+            if tool == "Read":
+                continue
+            if name == tool or name not in tools:
+                err(f"{rel(f)}: неизвестный инструмент «{tool}»")
+            elif not name.startswith(AGENT_TOOL_PREFIXES):
+                err(f"{rel(f)}: субагенту нельзя «{name}», только чтение")
 
 
 def check_rules(name: str, f: Path, text: str) -> None:
@@ -195,6 +260,7 @@ def main() -> int:
     version = check_versions()
     tools = load_tools()
     skills = check_skills(tools)
+    check_agents(tools)
     check_readmes(skills)
     if errors:
         print("ПРОВЕРКА НЕ ПРОЙДЕНА:")

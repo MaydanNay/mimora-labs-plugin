@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.5.0 — 2026-12-24
+
+### Добавлено
+- 14 скиллов, всего 29: `launch-check`, `research-plan`, `offer-builder`, `landing-check`, `sales-script`, `quick-poll`, `price-framing`, `compare-segments`, `competitor-check`, `dig-results`, `talk-deeper`, `brand-hub`, `build-audience`, `learnings`.
+- `client-report/scripts/build_report.py`: автономный HTML-отчёт из JSON. Оговорку про ИИ-панель добавляет сам, проценты для групп меньше 10 человек не показывает.
+- `dig-results/scripts/panel_stats.py`: разница или шум, интервал доли, расчёт размера группы. Формулы сравнения те же, что у сервера.
+- Субагент `result-analyst` для больших результатов: только инструменты чтения.
+- Справочники `references/` в шести скиллах.
+- `check.py`: ссылки на файлы внутри скиллов, инструменты субагентов, неиспользуемые инструменты сервера, общий объём описаний, версия Codex-манифеста. Новый `scripts/test_skill_scripts.py`.
+
+### Исправлено
+- `reaction-check`: сценарий брал `cast_id` из результата теста, но сервер его там не отдаёт. Теперь связка «реакции → панель на тех же людях» описана честно: те же люди только при известном `cast_id` из `create_cast`.
+- `choose-test`: возвращена строка про MiroFish, которая была только в копии монорепозитория и пропала бы при синхронизации.
+
+### Изменено
+- `start`, `choose-test`, `my-results`, `build-funnel`, `ab-copy`, `objection-handling`, `pick-audience`, `check-offer` ведут в новые сценарии.
+- README плагина сгруппирован по задачам.
+- `sync_to_monorepo.py` обходится без rsync и обновляет `marketplace.json` монорепозитория.
+- В `plugin.json` добавлена ссылка на политику конфиденциальности.
+
 ## 0.4.0 — 2026-12-11
 
 ### Добавлено
