@@ -56,6 +56,9 @@ NUMERIC = ("spend", "impressions", "reach", "frequency", "clicks_link", "clicks_
            "video_3s", "thruplays")
 SUMMED = ("spend", "impressions", "clicks_link", "clicks_all", "results", "leads", "video_3s", "thruplays")
 NAMES = ("ad_id", "ad", "adset", "campaign")
+# Итоговая строка: пустые названия, одно слово «Итого» или «Результаты по 5 кампаниям» / «Results from 5 campaigns».
+# Кампания «Total Body» или «Всего за 5000» — обычная строка, её терять нельзя.
+TOTAL_RE = re.compile(r"(итого|всего|total|(результаты (по|из|для)|results from) \d+ .+)[.:]?", re.I)
 BLANK = {"", "-", "–", "—", "n/a", "н/д"}
 
 # Рабочие пороги для «присмотреться», а не нормы Meta.
@@ -91,7 +94,7 @@ def normalize_header(text: str) -> tuple[str, str | None]:
 
 
 def clean_number(value: str) -> str:
-    return re.sub(r"[\s\u00a0\u202f₸₽$€%']|(?<=\d)\s*[A-Z]{3}$", "", value.strip())
+    return re.sub(r"(?<=\d)[A-Z]{3}$", "", re.sub(r"[\s\u00a0\u202f₸₽$€%']", "", value))
 
 
 def decimal_comma(values: list[str], delimiter: str) -> bool:
@@ -104,6 +107,13 @@ def decimal_comma(values: list[str], delimiter: str) -> bool:
     return delimiter == ";"
 
 
+def ambiguous(values: list[str]) -> bool:
+    """«1,234» есть, а дробных чисел, по которым понятен разделитель, в файле нет."""
+    nums = [clean_number(v) for v in values]
+    return any(re.fullmatch(r"-?[1-9]\d{0,2}[.,]\d{3}", n) for n in nums) and not any(
+        re.search(r"[.,](\d{1,2}|\d{4,})$", n) or re.fullmatch(r"-?0[.,]\d+", n) or ("," in n and "." in n) for n in nums)
+
+
 def parse_number(value: str, comma: bool) -> float | None:
     """None — пусто; ValueError — не число."""
     if value.strip().lower() in BLANK:
@@ -113,7 +123,7 @@ def parse_number(value: str, comma: bool) -> float | None:
         t = t.replace(".", "").replace(",", ".") if t.rfind(",") > t.rfind(".") else t.replace(",", "")
     elif t.count(",") > 1:
         t = t.replace(",", "")
-    elif t.count(".") > 1:
+    elif t.count(".") > 1 or comma and re.fullmatch(r"-?[1-9]\d{0,2}\.\d{3}", t):
         t = t.replace(".", "")
     elif "," in t:
         t = t.replace(",", "." if comma else "")
@@ -176,14 +186,16 @@ def load(path: str | Path, currency: str | None = None, overrides: list[str] | N
 
     body = table[1:]
     cell = lambda r, f: r[index[f]].strip() if f in index and index[f] < len(r) else ""
-    comma = decimal_comma([cell(r, f) for r in body for f in NUMERIC], delimiter)
+    numbers = [cell(r, f) for r in body for f in NUMERIC]
+    comma = decimal_comma(numbers, delimiter)
+    if ambiguous(numbers):
+        warnings.append("числа вида «1,234» или «1.234» двусмысленны (тысяча или дробь): сверьте расход с кабинетом")
     has_names = any(f in index for f in NAMES)
-    rows, skipped, bad = [], 0, 0
+    rows, totals, bad = [], [], 0
     for r in body:
-        first = next((cell(r, f) for f in ("campaign", "adset", "ad") if f in index), "")
-        unnamed = has_names and not any(cell(r, f) for f in NAMES)
-        if unnamed or re.match(r"(?i)^(итого|всего|total|результаты по)\b", first) and not cell(r, "ad_id"):
-            skipped += 1
+        filled = [cell(r, f) for f in NAMES if cell(r, f)]
+        if has_names and (not filled or len(filled) == 1 and TOTAL_RE.fullmatch(filled[0])):
+            totals.append(cell(r, "spend"))
             continue
         row: dict = {f: cell(r, f) or None for f in (*NAMES, "result_type")}
         for f in ("day", "date_from", "date_to"):
@@ -197,7 +209,8 @@ def load(path: str | Path, currency: str | None = None, overrides: list[str] | N
                 row[f] = None
                 bad += 1
         if cell(r, "currency"):
-            currencies.add(cell(r, "currency").upper())
+            code = cell(r, "currency").upper()
+            currencies.add(SYMBOL_TO_CODE.get(code, code))
         rows.append(row)
     if not rows:
         raise CsvError("остались только итоговые строки: выгрузите таблицу с кампаниями или объявлениями")
@@ -211,12 +224,24 @@ def load(path: str | Path, currency: str | None = None, overrides: list[str] | N
     code = found or (currency.upper() if currency else None)
     if code is None:
         warnings.append("валюта не указана: спросите человека, не подставляйте сами")
-    if skipped:
-        warnings.append(f"пропущено итоговых строк: {skipped}")
+    if totals:
+        warnings.append(f"пропущено итоговых строк: {len(totals)}")
+        try:
+            declared = parse_number(totals[0], comma) if len(totals) == 1 else None
+        except ValueError:
+            declared = None
+        counted = sum(r["spend"] or 0 for r in rows)
+        if declared is not None and abs(declared - counted) > max(1, declared * 0.01):
+            warnings.append(f"расход по строкам ({counted:.2f}) не сходится с итогом файла ({declared:.2f}): "
+                            "часть строк не выгружена или прочитана неверно, выводы не делать")
     if bad:
         warnings.append(f"не удалось прочитать значений: {bad}, они считаются как «{NO_DATA}»")
     missing = [f for f in ("spend", "impressions", "clicks_link", "results", "result_type", "frequency", "video_3s")
                if f not in index]
+    # Основа CTR одна на весь файл, иначе объявления сравнивались бы по разным кликам.
+    basis = "clicks_link" if any(r["clicks_link"] is not None for r in rows) else "clicks_all"
+    for r in rows:
+        r["ctr_field"] = basis
     return {"rows": rows, "currency": code, "columns": mapping, "missing": missing, "unknown": unknown,
             "warnings": warnings}
 
@@ -237,7 +262,7 @@ def metrics(rows: list[dict]) -> dict:
     # Охват и частоту нельзя складывать и усреднять: люди в строках пересекаются.
     single = rows[0] if len(rows) == 1 else {}
     out["reach"], out["frequency"] = single.get("reach"), single.get("frequency")
-    link = out["clicks_link"] is not None
+    link = bool(rows) and rows[0]["ctr_field"] == "clicks_link"
     clicks = out["clicks_link"] if link else out["clicks_all"]
     out["ctr"] = ratio(clicks, out["impressions"], 100)
     out["ctr_basis"] = None if clicks is None else ("клики по ссылке" if link else "все клики")
@@ -302,13 +327,14 @@ def compare(now: dict, before: dict) -> dict:
         raise CsvError(f"разные валюты: {now['currency'] or NO_DATA} и {before['currency'] or NO_DATA}; "
                        "укажите --currency, если она одна")
     a, b = metrics(now["rows"]), metrics(before["rows"])
-    warnings = []
+    warnings, uneven = [], False
     pa, pb = period(now["rows"]), period(before["rows"])
     if not pa or not pb:
         warnings.append("период не виден в файле: сверьте даты с человеком")
     else:
         if (pa[1] - pa[0]) != (pb[1] - pb[0]):
-            warnings.append("периоды разной длины: суммы сравнивать нельзя, только относительные показатели")
+            warnings.append("периоды разной длины: изменение сумм не считается, только относительные показатели")
+            uneven = True
         if pa[0] <= pb[1] and pb[0] <= pa[1]:
             warnings.append("периоды пересекаются")
     kinds = [{r["result_type"] for r in d["rows"] if r["result_type"]} for d in (now, before)]
@@ -321,7 +347,8 @@ def compare(now: dict, before: dict) -> dict:
         for m in (a, b):
             m["ctr"] = m["cpc"] = None
     return {"сейчас": {**head(now), "итого": a}, "раньше": {**head(before), "итого": b},
-            "изменение_%": {k: change(a[k], b[k]) for k in a if k != "ctr_basis"}, "предупреждения": warnings}
+            "изменение_%": {k: None if uneven and k in (*SUMMED, "reach", "frequency") else change(a[k], b[k])
+                            for k in a if k != "ctr_basis"}, "предупреждения": warnings}
 
 
 def fatigue(data: dict) -> dict:
@@ -339,7 +366,11 @@ def fatigue(data: dict) -> dict:
 
     def signals(rs: list[dict]) -> tuple[dict, list[str], dict, dict]:
         a, b = metrics(recent(rs)), metrics(base(rs))
-        enough = min(a["results"] or 0, b["results"] or 0) >= MIN_RESULTS
+        # Сколько результатов дал бы этот расход по прежней цене. Без этого обвал до нуля выглядел бы как «мало данных».
+        expected = ratio(a["spend"], b["cost_per_result"]) or 0
+        got = a["results"] or 0
+        enough = (b["results"] or 0) >= MIN_RESULTS and got > 0 and max(got, expected) >= MIN_RESULTS
+        vanished = (b["results"] or 0) >= MIN_RESULTS and expected >= MIN_RESULTS and got == 0
         delta = {"ctr": change(a["ctr"], b["ctr"]) if a["ctr_basis"] == b["ctr_basis"] else None,
                  "cost_per_result": change(a["cost_per_result"], b["cost_per_result"]) if enough else None,
                  "hook_rate": change(a["hook_rate"], b["hook_rate"])}
@@ -348,6 +379,8 @@ def fatigue(data: dict) -> dict:
             found.append("CTR упал")
         if delta["cost_per_result"] is not None and delta["cost_per_result"] >= COST_RISE:
             found.append("результат подорожал")
+        if vanished:
+            found.append("результаты пропали")
         if delta["hook_rate"] is not None and delta["hook_rate"] <= -HOOK_DROP:
             found.append("первые 3 секунды держат хуже")
         return delta, found, a, b
@@ -357,8 +390,10 @@ def fatigue(data: dict) -> dict:
     for names, rs in group(rows, "ad"):
         delta, found, a, b = signals(rs)
         if min(a["impressions"] or 0, b["impressions"] or 0) < MIN_IMPRESSIONS or \
-                all(v is None for v in delta.values()):
+                all(v is None for v in delta.values()) and not found:
             status, found = "мало данных", []
+        elif "результаты пропали" in found:
+            status = "проверить срочно"
         else:
             status = "выгорает" if len(found) >= 2 else "под наблюдением" if found else "держится"
         keys = ("spend", "impressions", "ctr", "results", "cost_per_result", "hook_rate")
@@ -368,7 +403,7 @@ def fatigue(data: dict) -> dict:
     iso = lambda d: d.isoformat()
     return {**head(data), "окно": [iso(split), iso(end)], "база": [iso(start), iso(split - timedelta(days=1))],
             "пороги": f"CTR −{CTR_DROP:g}%, цена результата +{COST_RISE:g}%, удержание 3 с −{HOOK_DROP:g}%; "
-                      f"от {MIN_IMPRESSIONS} показов в каждом окне, для цены от {MIN_RESULTS} результатов. "
+                      f"от {MIN_IMPRESSIONS} показов в каждом окне, для цены от {MIN_RESULTS} результатов в базе и столько же ожидаемых в окне. "
                       "Это рабочие пороги, а не нормы Meta",
             "кабинет_целиком_изменение_%": account, "объявления": items}
 

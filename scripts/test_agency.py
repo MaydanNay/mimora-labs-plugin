@@ -155,8 +155,33 @@ class MetaCsv(Temp):
         text = "Идентификатор объявления,Название объявления,Расход\n1,Баннер,5\n2,Баннер,7\n"
         self.assertEqual(len(meta.summary(self.csv(text))["строки"]), 2)
 
-    def test_campaign_called_total_is_kept_when_it_is_not_a_summary(self):
-        self.assertEqual(len(self.csv("Кампания,Расход\nТотальная распродажа,5\n")["rows"]), 1)
+    def test_campaign_called_total_is_kept(self):
+        names = ["Total Body", "Всего за 5000", "Итого: скидка", "Результаты по коже", "Тотальная распродажа"]
+        data = self.csv("Кампания,Расход\n" + "".join(f"{n},5\n" for n in names))
+        self.assertEqual([r["campaign"] for r in data["rows"]], names)
+
+    def test_summary_rows_are_never_counted_twice(self):
+        for name in ("", "Итого", "Total", "Results from 2 campaigns", "Результаты по 2 кампаниям"):
+            with self.subTest(name):
+                data = self.csv(f"Кампания,Расход,Показы\n{name},1000,9\nА,900,5\nБ,100,4\n")
+                self.assertEqual(meta.summary(data)["итого"]["spend"], 1000)
+                self.assertNotIn("не сходится", " ".join(data["warnings"]))
+        data = self.csv("Кампания,Расход,Показы\nИтого,1000,9\nА,900,5\n")
+        self.assertIn("не сходится", " ".join(data["warnings"]))
+
+    def test_number_separators(self):
+        row = self.csv("Кампания;Расход (KZT);Показы\nА;10,5;12.345\n")["rows"][0]
+        self.assertEqual((row["spend"], row["impressions"]), (10.5, 12345))
+        self.assertEqual(self.csv("Кампания,Расход\nА,2500 KZT\n")["rows"][0]["spend"], 2500)
+        self.assertIn("двусмысленны", " ".join(self.csv('Кампания,Расход\nА,"1,234"\n')["warnings"]))
+        self.assertNotIn("двусмысленны", " ".join(self.csv('Кампания,Расход,Частота\nА,"1,234",1.25\n')["warnings"]))
+
+    def test_ctr_basis_is_the_same_for_all_ads(self):
+        rows = meta.summary(self.csv("Объявление,Показы,Клики по ссылке,Клики (все)\nА,1000,10,50\nБ,1000,,40\n"))["строки"]
+        self.assertEqual({r["ad"]: r["ctr"] for r in rows}, {"А": 1, "Б": None})
+
+    def test_currency_symbol_in_column(self):
+        self.assertEqual(self.csv("Кампания,Расход,Валюта\nА,5,₸\n")["currency"], "KZT")
 
     def test_compare(self):
         h = "Кампания,Расход (KZT),Клики по ссылке,Показы,Результаты,Индикатор результатов,Дата начала отчетности,Дата окончания отчетности\n"
@@ -166,7 +191,10 @@ class MetaCsv(Temp):
         self.assertAlmostEqual(out["изменение_%"]["cost_per_result"], 100)
         self.assertEqual(out["предупреждения"], [])
         longer = self.csv(h + "А,1000,20,1000,10,lead,2026-11-01,2026-11-30\n")
-        self.assertIn("разной длины", " ".join(meta.compare(now, longer)["предупреждения"]))
+        uneven = meta.compare(now, longer)
+        self.assertIn("разной длины", " ".join(uneven["предупреждения"]))
+        self.assertIsNone(uneven["изменение_%"]["spend"])
+        self.assertIsNotNone(uneven["изменение_%"]["cost_per_result"])
         other = self.csv(h + "А,1000,20,1000,10,reach,2026-12-01,2026-12-07\n")
         self.assertIsNone(meta.compare(now, other)["изменение_%"]["cost_per_result"])
 
@@ -185,6 +213,13 @@ class MetaCsv(Temp):
         self.assertEqual({x["ad"]: x["статус"] for x in out["объявления"]}, {
             "Устал": "выгорает", "Держится": "держится", "Один признак": "под наблюдением", "Мало": "мало данных"})
         self.assertEqual((out["окно"], out["база"]), (["2026-12-22", "2026-12-28"], ["2026-12-01", "2026-12-21"]))
+
+    def test_fatigue_sees_results_collapse(self):
+        out = meta.fatigue(self.daily({"Ноль": ((1000, 20, 4), (1000, 20, 0)), "Пусто": ((1000, 20, 4), (1000, 20, "")),
+                                       "Вчетверо": ((1000, 20, 4), (1000, 20, 1))}))
+        self.assertEqual({x["ad"]: (x["статус"], x["признаки"]) for x in out["объявления"]}, {
+            "Ноль": ("проверить срочно", ["результаты пропали"]), "Пусто": ("проверить срочно", ["результаты пропали"]),
+            "Вчетверо": ("под наблюдением", ["результат подорожал"])})
 
     def test_fatigue_needs_days_and_ads(self):
         with self.assertRaisesRegex(meta.CsvError, "по дням"):
@@ -287,6 +322,16 @@ class Adapter(unittest.TestCase):
             self.assertIn("не заданы", self.tool()["result"]["content"][0]["text"])
         with self.env():
             self.assertTrue(self.tool(evil="1")["result"]["isError"])
+        self.assertEqual(Server.seen, [])
+
+    def test_bad_input_never_crashes_the_server(self):
+        for url, key in (("https://localhost:bad", "k"), (self.url, "a\nb"), (self.url, "ключ"), ("https://[", "k")):
+            with self.subTest(url=url, key=key), self.env(url=url, key=key):
+                self.assertTrue(self.tool()["result"]["isError"])
+        with self.env():
+            for params in ({"name": "list_playbooks", "arguments": [1]}, [1]):
+                answer = adapter.handle({"id": 1, "method": "tools/call", "params": params})
+                self.assertTrue("error" in answer or answer["result"]["isError"])
         self.assertEqual(Server.seen, [])
 
     def test_unknown_tool_and_method(self):

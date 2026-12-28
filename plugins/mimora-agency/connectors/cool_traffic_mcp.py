@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import sys
@@ -54,11 +55,19 @@ def build_request(tool: str, args: dict) -> urllib.request.Request:
     key = os.environ.get("COOL_TRAFFIC_API_KEY", "").strip()
     if not base or not key:
         raise AdapterError("не заданы COOL_TRAFFIC_URL и COOL_TRAFFIC_API_KEY (см. CONNECTORS.md)")
-    url = urllib.parse.urlsplit(base)
+    if not key.isascii() or not key.isprintable():
+        raise AdapterError("COOL_TRAFFIC_API_KEY содержит недопустимые символы")
+    try:
+        url = urllib.parse.urlsplit(base)
+        url.port  # проверка номера порта
+    except ValueError:
+        raise AdapterError("COOL_TRAFFIC_URL: неверный адрес") from None
     if url.scheme != "https" and not (url.scheme == "http" and url.hostname in LOCAL_HOSTS):
         raise AdapterError("COOL_TRAFFIC_URL должен начинаться с https:// (http — только для localhost)")
     if not url.hostname or url.username or url.password or url.query or url.fragment:
         raise AdapterError("COOL_TRAFFIC_URL: нужен только адрес сервиса, без ключей и параметров")
+    if not isinstance(args, dict):
+        raise AdapterError("параметры должны быть объектом")
     schema = next(t for t in TOOLS if t["name"] == tool)["inputSchema"]["properties"]
     unknown = set(args) - set(schema)
     if unknown:
@@ -77,7 +86,7 @@ def call(tool: str, args: dict) -> str:
         hint = {401: "ключ не подошёл", 403: "доступ запрещён", 404: "проект или адрес не найден",
                 422: "неверные параметры"}.get(e.code, "сервис вернул ошибку")
         raise AdapterError(f"Cool Traffic: HTTP {e.code}, {hint}") from None
-    except (urllib.error.URLError, OSError):
+    except (OSError, http.client.HTTPException, ValueError):
         raise AdapterError("Cool Traffic недоступен: проверьте адрес и что сервис запущен") from None
     if len(body) > MAX_BYTES:
         raise AdapterError("ответ слишком большой: уменьшите limit или период")
@@ -92,6 +101,8 @@ def handle(message: dict) -> dict | None:
         return None
     reply = {"jsonrpc": "2.0", "id": message["id"]}
     method, params = message.get("method"), message.get("params") or {}
+    if not isinstance(params, dict):
+        return {**reply, "error": {"code": -32602, "message": "Invalid params"}}
     if method == "initialize":
         asked = params.get("protocolVersion")
         return {**reply, "result": {"protocolVersion": asked if asked in PROTOCOLS else PROTOCOLS[0],
