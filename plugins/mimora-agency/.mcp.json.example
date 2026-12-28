@@ -1,0 +1,23 @@
+{
+  "mcpServers": {
+    "cool_traffic": {
+      "command": "python3",
+      "args": ["${MIMORA_AGENCY_DIR}/connectors/cool_traffic_mcp.py"],
+      "env": {
+        "COOL_TRAFFIC_URL": "${COOL_TRAFFIC_URL}",
+        "COOL_TRAFFIC_API_KEY": "${COOL_TRAFFIC_API_KEY}"
+      }
+    },
+    "notion": {
+      "type": "http",
+      "url": "https://mcp.notion.com/mcp"
+    },
+    "notion_local": {
+      "command": "npx",
+      "args": ["-y", "@notionhq/notion-mcp-server"],
+      "env": {
+        "NOTION_TOKEN": "${NOTION_TOKEN}"
+      }
+    }
+  }
+}
