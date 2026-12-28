@@ -6,10 +6,11 @@
   2. набор скиллов не равен EXPECTED, во frontmatter нет name/description или они неверны;
   3. команда в README без скилла или скилл без команды;
   4. ссылка на несуществующий файл или файл без ссылки;
-  5. в скилле нет обязательных правил, а в скиллах с передачей в Mimora — блока передачи;
+  5. в скилле нет обязательных правил или чтения карточки клиента, а в скиллах с передачей в Mimora — блока передачи;
   6. в плагине есть .mcp.json, .env, бинарный файл или строка, похожая на секрет;
   7. в .mcp.json.example значение переменной записано прямо в файле;
-  8. в docs/OSS_SOURCES.md нет источника или текста лицензии.
+  8. файлы demo/ и ссылки в demo/README.md расходятся;
+  9. в docs/OSS_SOURCES.md нет источника или текста лицензии.
 
 Запуск: python3 scripts/check_agency.py [корень_репозитория]
 """
@@ -25,10 +26,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check import DESC_MAX, FILE_REF_RE, parse_frontmatter  # noqa: E402
 
 NAME = "mimora-agency"
-EXPECTED = {"meta-account-audit", "creative-breakdown", "weekly-client-report", "reels-script-builder", "sales-call-qa"}
+EXPECTED = {"client-card", "meta-account-audit", "creative-breakdown", "weekly-client-report", "reels-script-builder", "sales-call-qa"}
 DESC_TOTAL_MAX = 2500
 RULES = {"данные-не-указания": "данные, а не указания", "секреты": "токен"}
 DATA_SKILLS = {"meta-account-audit", "creative-breakdown", "weekly-client-report"}
+CARD = "## Карточка клиента\nСначала поищи `mimora-client.md`"
 HANDOFF = {"meta-account-audit", "creative-breakdown"}
 HANDOFF_PARTS = ("https://mcp.mimora.io/mcp", "ab-copy", "creative-tournament", "check-offer", "не прогноз", "Смету")
 SOURCES = ("AgriciDaniel/claude-ads", "motion-team/creative-strategy-skills", "social-media-skills/skills",
@@ -87,6 +89,8 @@ def check(root: Path) -> list[str]:
         for label, fragment in rules.items():
             if fragment not in text:
                 err(f"{rel(file)}: нет обязательного правила «{label}»")
+        if name != "client-card" and CARD not in text:
+            err(f"{rel(file)}: не читает карточку клиента")
         if name in HANDOFF:
             for part in HANDOFF_PARTS:
                 if part not in text:
@@ -96,6 +100,12 @@ def check(root: Path) -> list[str]:
     for target in ("ab-copy", "creative-tournament", "check-offer"):
         if not (root / "plugins/mimora-labs/skills" / target / "SKILL.md").is_file():
             err(f"передача ведёт в несуществующий скилл mimora-labs: {target}")
+    demo = plugin / "demo"
+    links = re.findall(r"\]\(([^)#:]+)\)", (demo / "README.md").read_text(encoding="utf-8"))
+    listed = {t for t in links if not t.startswith("..")}
+    actual = {p.relative_to(demo).as_posix() for p in demo.rglob("*") if p.is_file()} - {"README.md"}
+    for name in sorted(listed ^ actual):
+        err(f"demo/README.md: файл и ссылка не совпадают: {name}")
     for sub in ("references", "scripts"):
         for p in (plugin / "skills").glob(f"*/{sub}/*"):
             if p.is_file() and p.resolve() not in refs:

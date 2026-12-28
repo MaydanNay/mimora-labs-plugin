@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Разбор CSV-выгрузки Meta Ads Manager (русские и английские заголовки). Только стандартная библиотека, без сети.
+"""Разбор выгрузки Meta Ads Manager, CSV или XLSX (русские и английские заголовки). Только стандартная библиотека, без сети.
 
-  python3 meta_csv.py summary выгрузка.csv
+  python3 meta_csv.py summary выгрузка.xlsx
   python3 meta_csv.py fatigue выгрузка_по_дням.csv
   python3 meta_csv.py compare эта_неделя.csv прошлая_неделя.csv
 
@@ -21,6 +21,10 @@ import re
 import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
+
+sys.dont_write_bytecode = True  # не оставлять __pycache__ в папке плагина
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from xlsx_table import Num, XlsxError, read_xlsx  # noqa: E402
 
 NO_DATA = "нет данных"
 SYMBOLS = {"KZT": "₸", "RUB": "₽", "USD": "$", "EUR": "€", "UZS": "сум", "KGS": "сом"}
@@ -64,6 +68,7 @@ BLANK = {"", "-", "–", "—", "n/a", "н/д"}
 # Рабочие пороги для «присмотреться», а не нормы Meta.
 WINDOW_DAYS, BASE_DAYS = 7, 21
 MIN_IMPRESSIONS, MIN_RESULTS = 1000, 10
+VANISHED_FROM = 5  # ноль при пяти ожидаемых случаен реже чем в 1% случаев
 CTR_DROP, COST_RISE, HOOK_DROP = 20.0, 25.0, 20.0
 
 
@@ -79,7 +84,7 @@ def decode(raw: bytes) -> str:
             return raw.decode(enc)
         except UnicodeDecodeError:
             continue
-    raise CsvError("не удалось определить кодировку: сохраните файл как CSV UTF-8")
+    raise CsvError("не удалось определить кодировку: сохраните файл как XLSX или CSV UTF-8")
 
 
 def normalize_header(text: str) -> tuple[str, str | None]:
@@ -116,6 +121,8 @@ def ambiguous(values: list[str]) -> bool:
 
 def parse_number(value: str, comma: bool) -> float | None:
     """None — пусто; ValueError — не число."""
+    if isinstance(value, Num):
+        return float(value)
     if value.strip().lower() in BLANK:
         return None
     t = clean_number(value)
@@ -132,7 +139,10 @@ def parse_number(value: str, comma: bool) -> float | None:
     return float(t)
 
 
-def parse_day(value: str) -> date | None:
+def parse_day(value: str, old_dates: bool = False) -> date | None:
+    if isinstance(value, Num):  # Excel хранит дату числом дней
+        days = int(float(value)) + (1462 if old_dates else 0)
+        return date(1899, 12, 30) + timedelta(days=days) if 36526 <= days < 73051 else None  # 2000–2099 годы
     for fmt in ("%Y-%m-%d", "%d.%m.%Y"):
         try:
             return datetime.strptime(value.strip()[:10], fmt).date()
@@ -151,22 +161,58 @@ def parse_overrides(pairs: list[str]) -> dict[str, str]:
     return out
 
 
+def read_tables(raw: bytes) -> tuple[list[tuple[str, list[list[str]], str]], bool]:
+    """Варианты прочтения файла: [(лист, строки, разделитель)] и признак дат от 1904 года."""
+    if raw.startswith(b"PK"):
+        sheets, old_dates = read_xlsx(raw)
+        return [(name, rows, "") for name, rows in sheets], old_dates
+    if raw.startswith(b"\xd0\xcf\x11\xe0"):
+        raise CsvError("это старый XLS или файл с паролем: сохраните как XLSX или CSV без пароля")
+    text = decode(raw)
+    text = re.sub(r"\A\s*sep=.\r?\n", "", text, flags=re.I)
+    tables = []
+    for d in ",;\t":
+        try:
+            tables.append(("", list(csv.reader(io.StringIO(text), delimiter=d)), d))
+        except csv.Error:  # с чужим разделителем файл может не разобраться
+            continue
+    if not tables:
+        raise CsvError("файл не похож на таблицу CSV")
+    return tables, False
+
+
+def find_header(rows: list[list[str]], custom: dict[str, str]) -> tuple[int, int]:
+    """(сколько колонок узнали, номер строки заголовка): перед таблицей бывают строки с названием отчёта."""
+    best = (0, 0)
+    for i, row in enumerate(rows[:20]):
+        fields = {custom.get(n) or LOOKUP.get(n) for n in (normalize_header(c)[0] for c in row)} - {None}
+        if len(fields) > max(best[0], 1 if i else 0):
+            best = (len(fields), i)
+    return best
+
+
 def load(path: str | Path, currency: str | None = None, overrides: list[str] | None = None) -> dict:
-    text = decode(Path(path).read_bytes())
-    lines = text.splitlines()
-    head = next((ln for ln in lines if ln.strip()), "")
-    if head.lower().startswith("sep="):
-        text = "\n".join(lines[lines.index(head) + 1:])
-        head = next((ln for ln in text.splitlines() if ln.strip()), "")
-    delimiter = max(",;\t", key=head.count)
-    table = [r for r in csv.reader(io.StringIO(text), delimiter=delimiter) if any(c.strip() for c in r)]
+    custom = parse_overrides(overrides or [])
+    tables, old_dates = read_tables(Path(path).read_bytes())
+    options = []
+    for name, rows, delimiter in tables:
+        rows = [r for r in rows if any(c.strip() for c in r)]
+        options.append((find_header(rows, custom), max(map(len, rows), default=0), name, rows, delimiter))
+    if not options:
+        raise CsvError("в книге нет видимых листов")
+    (score, start), _, sheet, table, delimiter = max(options, key=lambda o: (o[0][0], o[1]))
+    table = table[start:]
     if len(table) < 2:
         raise CsvError("в файле нет строк с данными")
+    if not score:
+        raise CsvError("не нашёл ни одной знакомой колонки. Первая строка: " + "; ".join(table[0])[:300])
 
-    custom = parse_overrides(overrides or [])
     mapping: dict[str, str] = {}
     index: dict[str, int] = {}
     unknown, warnings, currencies = [], [], set()
+    same = [name for (n, _), _, name, _, _ in options if n == score]
+    if sheet and len(same) > 1:
+        warnings.append(f"таблица есть на листах: {', '.join(same)}; взят «{sheet}»")
     for i, raw in enumerate(table[0]):
         name, cur = normalize_header(raw)
         field = custom.get(name) or LOOKUP.get(name)
@@ -185,8 +231,12 @@ def load(path: str | Path, currency: str | None = None, overrides: list[str] | N
             currencies.add(cur)
 
     body = table[1:]
-    cell = lambda r, f: r[index[f]].strip() if f in index and index[f] < len(r) else ""
-    numbers = [cell(r, f) for r in body for f in NUMERIC]
+
+    def cell(r: list[str], f: str) -> str:
+        value = r[index[f]] if f in index and index[f] < len(r) else ""
+        return value if isinstance(value, Num) else value.strip()
+
+    numbers = [v for r in body for f in NUMERIC for v in (cell(r, f),) if not isinstance(v, Num)]
     comma = decimal_comma(numbers, delimiter)
     if ambiguous(numbers):
         warnings.append("числа вида «1,234» или «1.234» двусмысленны (тысяча или дробь): сверьте расход с кабинетом")
@@ -200,7 +250,7 @@ def load(path: str | Path, currency: str | None = None, overrides: list[str] | N
         row: dict = {f: cell(r, f) or None for f in (*NAMES, "result_type")}
         for f in ("day", "date_from", "date_to"):
             value = cell(r, f)
-            row[f] = parse_day(value) if value else None
+            row[f] = parse_day(value, old_dates) if value else None
             bad += bool(value and row[f] is None)
         for f in NUMERIC:
             try:
@@ -242,7 +292,7 @@ def load(path: str | Path, currency: str | None = None, overrides: list[str] | N
     basis = "clicks_link" if any(r["clicks_link"] is not None for r in rows) else "clicks_all"
     for r in rows:
         r["ctr_field"] = basis
-    return {"rows": rows, "currency": code, "columns": mapping, "missing": missing, "unknown": unknown,
+    return {"rows": rows, "currency": code, "sheet": sheet or None, "columns": mapping, "missing": missing, "unknown": unknown,
             "warnings": warnings}
 
 
@@ -284,7 +334,8 @@ def group(rows: list[dict], by: str | None) -> list[tuple[dict, list[dict]]]:
     depth = ("campaign", "adset", "ad")[: ("campaign", "adset", "ad").index(by) + 1]
     groups: dict = {}
     for r in rows:
-        key = r["ad_id"] if by == "ad" and r["ad_id"] else tuple(r[f] for f in depth)
+        # Не только ID: Excel округляет длинные ID, и разные объявления получили бы один и тот же.
+        key = (r["ad_id"] if by == "ad" else None, *(r[f] for f in depth))
         groups.setdefault(key, []).append(r)
     return [({f: rs[0][f] for f in depth if rs[0][f]}, rs) for rs in groups.values()]
 
@@ -307,7 +358,7 @@ def head(data: dict) -> dict:
         "валюта": data["currency"], "символ": SYMBOLS.get(data["currency"] or "", data["currency"]),
         "период": [d.isoformat() for d in span] if span else None, "строк": len(data["rows"]),
         "типы_результата": kinds or None, "распознанные_колонки": data["columns"],
-        "нет_колонок": data["missing"], "нераспознанные_колонки": data["unknown"], "предупреждения": warnings,
+        "лист": data["sheet"], "нет_колонок": data["missing"], "нераспознанные_колонки": data["unknown"], "предупреждения": warnings,
     }
 
 
@@ -370,7 +421,7 @@ def fatigue(data: dict) -> dict:
         expected = ratio(a["spend"], b["cost_per_result"]) or 0
         got = a["results"] or 0
         enough = (b["results"] or 0) >= MIN_RESULTS and got > 0 and max(got, expected) >= MIN_RESULTS
-        vanished = (b["results"] or 0) >= MIN_RESULTS and expected >= MIN_RESULTS and got == 0
+        vanished = (b["results"] or 0) >= MIN_RESULTS and expected >= VANISHED_FROM and got == 0
         delta = {"ctr": change(a["ctr"], b["ctr"]) if a["ctr_basis"] == b["ctr_basis"] else None,
                  "cost_per_result": change(a["cost_per_result"], b["cost_per_result"]) if enough else None,
                  "hook_rate": change(a["hook_rate"], b["hook_rate"])}
@@ -395,7 +446,8 @@ def fatigue(data: dict) -> dict:
         elif "результаты пропали" in found:
             status = "проверить срочно"
         else:
-            status = "выгорает" if len(found) >= 2 else "под наблюдением" if found else "держится"
+            status = "выгорает" if len(found) >= 2 else "под наблюдением" if found else \
+                "держится" if delta["cost_per_result"] is not None else "держится только CTR"
         keys = ("spend", "impressions", "ctr", "results", "cost_per_result", "hook_rate")
         items.append({**names, "статус": status, "признаки": found, "изменение_%": delta,
                       "последние": {k: a[k] for k in keys}, "база": {k: b[k] for k in keys}})
@@ -403,7 +455,8 @@ def fatigue(data: dict) -> dict:
     iso = lambda d: d.isoformat()
     return {**head(data), "окно": [iso(split), iso(end)], "база": [iso(start), iso(split - timedelta(days=1))],
             "пороги": f"CTR −{CTR_DROP:g}%, цена результата +{COST_RISE:g}%, удержание 3 с −{HOOK_DROP:g}%; "
-                      f"от {MIN_IMPRESSIONS} показов в каждом окне, для цены от {MIN_RESULTS} результатов в базе и столько же ожидаемых в окне. "
+                      f"от {MIN_IMPRESSIONS} показов в каждом окне, для цены от {MIN_RESULTS} результатов в базе и столько же ожидаемых в окне, "
+                      f"для пропажи результатов от {VANISHED_FROM} ожидаемых. "
                       "Это рабочие пороги, а не нормы Meta",
             "кабинет_целиком_изменение_%": account, "объявления": items}
 
@@ -422,7 +475,7 @@ def present(value):
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(description="Разбор CSV из Meta Ads Manager")
+    p = argparse.ArgumentParser(description="Разбор CSV и XLSX из Meta Ads Manager")
     p.add_argument("command", choices=("summary", "fatigue", "compare"))
     p.add_argument("files", nargs="+")
     p.add_argument("--currency")
@@ -434,7 +487,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         data = [load(f, args.currency, args.map) for f in args.files]
         result = {"summary": summary, "fatigue": fatigue, "compare": compare}[args.command](*data)
-    except (CsvError, OSError, csv.Error, UnicodeError) as e:
+    except (CsvError, XlsxError, OSError, csv.Error, UnicodeError) as e:
         print(f"ОШИБКА: {e}", file=sys.stderr)
         return 1
     print(json.dumps(present(result), ensure_ascii=False, indent=2))
