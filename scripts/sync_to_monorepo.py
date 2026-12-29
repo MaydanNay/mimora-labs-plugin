@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sync plugins/mimora-labs (source of truth) into mimora_labs monorepo copies.
+"""Sync plugins/mimora-labs and plugins/mimora-agency (source of truth) into mimora_labs monorepo copies.
 
 Usage (from mimora-labs-plugin root, or with paths):
   python3 scripts/sync_to_monorepo.py
@@ -14,6 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "plugins" / "mimora-labs"
+AGENCY = ROOT / "plugins" / "mimora-agency"
 
 
 def sync(src: Path, dst: Path) -> None:
@@ -46,6 +47,10 @@ def main() -> int:
     for dst in targets:
         sync(SRC, dst)
         print(f"synced -> {dst}")
+    # marketplace.json ссылается на оба плагина, поэтому второй должен лежать рядом.
+    agency_dst = mono / "plugins" / "mimora-agency"
+    sync(AGENCY, agency_dst)
+    print(f"synced -> {agency_dst}")
     market = Path(".claude-plugin") / "marketplace.json"
     shutil.copy2(ROOT / market, mono / market)
     print(f"synced -> {mono / market}")

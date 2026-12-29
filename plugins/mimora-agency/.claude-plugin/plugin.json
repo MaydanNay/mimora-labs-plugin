@@ -1,0 +1,13 @@
+{
+  "name": "mimora-agency",
+  "displayName": "Mimora Agency",
+  "version": "0.1.0",
+  "description": "Набор для маркетингового агентства: карточка клиента, аудит Meta Ads по CSV и XLSX, разбор креативов и усталости, недельный отчёт клиенту, сценарии Reels, контроль качества звонков. Работает и без коннекторов.",
+  "homepage": "https://labs.mimora.io",
+  "repository": "https://github.com/MaydanNay/mimora-labs-plugin",
+  "license": "MIT",
+  "privacyPolicyUrl": "https://mimora.io/privacy",
+  "author": {
+    "name": "Mimora Labs"
+  }
+}

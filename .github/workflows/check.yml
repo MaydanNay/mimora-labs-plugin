@@ -20,3 +20,7 @@ jobs:
         run: python3 scripts/test_skill_scripts.py
       - name: Сборка ZIP для Codex
         run: python3 scripts/build_codex_zip.py
+      - name: Проверка плагина mimora-agency
+        run: python3 scripts/check_agency.py
+      - name: Тесты плагина mimora-agency
+        run: python3 scripts/test_agency.py
