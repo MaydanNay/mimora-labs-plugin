@@ -256,6 +256,22 @@ class MetaCsv(Temp):
             "Ноль": ("проверить срочно", ["результаты пропали"]), "Пусто": ("проверить срочно", ["результаты пропали"]),
             "Вчетверо": ("под наблюдением", ["результат подорожал"])})
 
+    def test_fatigue_takes_day_from_reporting_dates(self):
+        source = PLUGIN / "demo" / "kreativy_po_dnyam.csv"
+        demo = source.read_text(encoding="utf-8-sig").splitlines()
+        head = demo[0].split(",")
+        i = head.index("День")
+        head[i:i + 1] = ["Дата начала отчетности", "Дата окончания отчетности"]
+        rows = [line.split(",") for line in demo[1:]]
+        same = [",".join(r[:i] + [r[i], r[i]] + r[i + 1:]) for r in rows]
+        out = meta.fatigue(self.csv("\n".join([",".join(head), *same]) + "\n"))
+        want = meta.fatigue(meta.load(source))
+        self.assertEqual(out["объявления"], want["объявления"])
+        self.assertEqual(out["окно"], want["окно"])
+        for dates in ("2026-12-01,2026-12-07", "2026-12-01,2026-12-01"):  # отчёт за период и за один день
+            with self.assertRaises(meta.CsvError):
+                meta.fatigue(self.csv(f"Название объявления,Дата начала отчетности,Дата окончания отчетности,Расход\nА,{dates},5\n"))
+
     def test_fatigue_needs_days_and_ads(self):
         with self.assertRaisesRegex(meta.CsvError, "по дням"):
             meta.fatigue(self.csv("Название объявления,Расход\nА,5\n"))

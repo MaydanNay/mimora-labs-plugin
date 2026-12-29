@@ -405,6 +405,11 @@ def compare(now: dict, before: dict) -> dict:
 def fatigue(data: dict) -> dict:
     rows = [r for r in data["rows"] if r["day"]]
     if not rows:
+        # Разбивка по дням бывает без колонки «День»: дата стоит в начале и окончании отчётности
+        dated = [r for r in data["rows"] if r["date_from"] and r["date_to"]]
+        if len({r["date_from"] for r in dated}) > 1 and all(r["date_from"] == r["date_to"] for r in dated):
+            rows = [{**r, "day": r["date_from"]} for r in dated]
+    if not rows:
         raise CsvError("нужна разбивка по дням: в Ads Manager выберите «Разбивка → По времени → День» "
                        "и выгрузите уровень объявлений")
     if level(rows) != "ad":
